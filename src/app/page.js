@@ -33,6 +33,7 @@ const initialData = () => ({
   diagnosis: "",
   plan: "",
   medicines: [],
+  glassesPrescription: { left: "", right: "" },
 });
 
 function formatDate(value) {
@@ -61,19 +62,6 @@ function ClinicLogo({ variant = "header" }) {
 function Report({ data }) {
   return (
     <article className="report-sheet" id="print-report" aria-label="Patient examination report">
-      <header className="report-header">
-        <div className="report-clinic-lockup">
-          <ClinicLogo variant="report" />
-          <div className="report-brand">
-          <span className="eyebrow">PATIENT EXAMINATION REPORT</span>
-          <h2>Dr. Arslan</h2>
-          <p>Alaya Eye Care · Ophthalmology</p>
-          </div>
-        </div>
-        <div className="report-number"><span>REPORT DATE</span><strong>{formatDate(data.date)}</strong></div>
-      </header>
-
-      <div className="report-rule" />
       <section className="patient-summary" aria-label="Patient details">
         <div><span>PATIENT NAME</span><strong>{data.patientName.trim() || "—"}</strong></div>
         <div><span>AGE</span><strong>{data.age ? `${data.age} years` : "—"}</strong></div>
@@ -97,7 +85,13 @@ function Report({ data }) {
         <h3>Medication</h3>
         {data.medicines.length ? <ul>{data.medicines.map((medicine) => <li key={medicine.id}>{medicine.name || "—"}</li>)}</ul> : <div className="report-copy"><span className="report-empty">—</span></div>}
       </section>
-      <footer className="report-footer"><span>Dr. Arslan · Alaya Eye Care</span><span>Confidential patient record</span></footer>
+      <section className="report-section glasses-report">
+        <h3>Glasses Prescription</h3>
+        <table className="glasses-table">
+          <thead><tr><th>Left Eye</th><th>Right Eye</th></tr></thead>
+          <tbody><tr><td>{data.glassesPrescription?.left || "—"}</td><td>{data.glassesPrescription?.right || "—"}</td></tr></tbody>
+        </table>
+      </section>
     </article>
   );
 }
@@ -223,6 +217,13 @@ export default function Home() {
             <div className="section-title"><span className="section-index">04</span><div><h2>Medication</h2><p>Add prescriptions in the order they were written</p></div></div>
             <form className="medicine-entry" onSubmit={addMedicine}><label className="field"><span className="sr-only">Medicine</span><input placeholder="Medicine name, dosage, instructions" value={medicineDraft} onChange={(event) => setMedicineDraft(event.target.value)} /></label><button className="add-button" type="submit"><span aria-hidden="true">+</span> Add medicine</button></form>
             {data.medicines.length > 0 ? <ol className="medicine-list">{data.medicines.map((medicine, index) => <li key={medicine.id}><span className="medicine-bullet">{String(index + 1).padStart(2, "0")}</span><input aria-label={`Medicine ${index + 1}`} value={medicine.name} onChange={(event) => editMedicine(medicine.id, event.target.value)} /><button className="remove-button" type="button" aria-label={`Remove ${medicine.name || `medicine ${index + 1}`}`} onClick={() => removeMedicine(medicine.id)}>Remove</button></li>)}</ol> : <div className="medicine-empty">Medicines you add will appear here in order.</div>}
+          </section>
+
+          <section className="form-section glasses-section">
+            <div className="section-title"><span className="section-index">05</span><div><h2>Glasses Prescription</h2><p>Enter prescription values for each eye</p></div></div>
+            <div className="exam-table-wrap glasses-entry-wrap"><table className="exam-table glasses-entry-table"><thead><tr><th scope="col">Left eye</th><th scope="col">Right eye</th></tr></thead>
+              <tbody><tr><td><input aria-label="Glasses prescription, left eye" placeholder="Enter prescription" value={data.glassesPrescription.left} onChange={(event) => updateField("glassesPrescription", { ...data.glassesPrescription, left: event.target.value })} /></td><td><input aria-label="Glasses prescription, right eye" placeholder="Enter prescription" value={data.glassesPrescription.right} onChange={(event) => updateField("glassesPrescription", { ...data.glassesPrescription, right: event.target.value })} /></td></tr></tbody>
+            </table></div>
           </section>
 
           <div className="action-dock screen-only"><div className="dock-status"><span>{patientProgress === 3 ? "READY TO GENERATE" : "DRAFT REPORT"}</span><p>Patient details and clinical notes update as you work</p></div><div className="dock-buttons"><button className="print-button" type="button" onClick={handlePrint}><span aria-hidden="true">▧</span> Print report</button><button className="download-button" type="button" onClick={handleDownload}>Download Word document <span aria-hidden="true">↓</span></button></div>{notice && <div className="dock-notice" role="status">{notice}</div>}</div>

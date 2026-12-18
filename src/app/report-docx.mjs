@@ -3,7 +3,6 @@ import {
   BorderStyle,
   Document,
   HeadingLevel,
-  ImageRun,
   Packer,
   Paragraph,
   Table,
@@ -37,9 +36,9 @@ function lineParagraphs(value, options = {}, fallback = "—") {
   }));
 }
 
-function wordCell(value, { header = false } = {}) {
+function wordCell(value, { header = false, width = 3120 } = {}) {
   return new TableCell({
-    width: { size: 3120, type: WidthType.DXA },
+    width: { size: width, type: WidthType.DXA },
     shading: header ? { fill: "EEF3F7" } : undefined,
     margins: { top: 90, bottom: 90, left: 110, right: 110 },
     borders: Object.fromEntries(["top", "bottom", "left", "right"].map((side) => [side, { style: BorderStyle.SINGLE, size: 4, color: "D9E1E7" }])),
@@ -50,10 +49,14 @@ function wordCell(value, { header = false } = {}) {
   });
 }
 
-export function createPatientReportDocument(data, logoData = null) {
+export function createPatientReportDocument(data) {
   const patientName = sanitizeDocxText(data.patientName).trim();
   const age = sanitizeDocxText(data.age).trim();
   const date = sanitizeDocxText(data.date).trim();
+  const glassesPrescription = {
+    left: sanitizeDocxText(data.glassesPrescription?.left),
+    right: sanitizeDocxText(data.glassesPrescription?.right),
+  };
   const exam = Object.fromEntries(EXAMINATIONS.map((heading) => [heading, {
     left: sanitizeDocxText(data.exam?.[heading]?.left),
     right: sanitizeDocxText(data.exam?.[heading]?.right),
@@ -82,19 +85,17 @@ export function createPatientReportDocument(data, logoData = null) {
       spacing: { after: 35 },
     }))
     : [new Paragraph("—")];
+  const glassesRows = [
+    new TableRow({ children: [wordCell("Left Eye", { header: true, width: 4680 }), wordCell("Right Eye", { header: true, width: 4680 })] }),
+    new TableRow({ children: [wordCell(glassesPrescription.left || "—", { width: 4680 }), wordCell(glassesPrescription.right || "—", { width: 4680 })] }),
+  ];
 
   return new Document({
-    creator: "Dr. Arslan · Alaya Eye Care",
+    creator: "Patient Report Generator",
     title: `Patient Examination Report - ${patientName || "Patient"}`,
     sections: [{
-      properties: { page: { size: { width: 11906, height: 16838 }, margin: { top: 900, bottom: 900, left: 1000, right: 1000 } } },
+      properties: { page: { size: { width: 11906, height: 16838 }, margin: { top: 3850, bottom: 1815, left: 1134, right: 1134 } } },
       children: [
-        new Paragraph({ alignment: AlignmentType.LEFT, spacing: { after: 100 }, children: [logoData
-          ? new ImageRun({ data: logoData, transformation: { width: 108, height: 104 } })
-          : new TextRun({ text: "CLINIC LOGO", bold: true, color: "42667E", size: 18 })] }),
-        new Paragraph({ style: "Subtitle", spacing: { after: 80 }, children: [new TextRun({ text: "PATIENT EXAMINATION REPORT", bold: true, color: "42667E", size: 18 })] }),
-        new Paragraph({ heading: HeadingLevel.TITLE, spacing: { after: 40 }, children: [new TextRun("Dr. Arslan")] }),
-        new Paragraph({ spacing: { after: 240 }, children: [new TextRun("Alaya Eye Care · Ophthalmology")] }),
         new Paragraph({ children: [
           new TextRun({ text: "Patient Name: ", bold: true }), new TextRun(patientName || "—"),
           new TextRun({ text: "     Age: ", bold: true }), new TextRun(age ? `${age} years` : "—"),
@@ -107,23 +108,15 @@ export function createPatientReportDocument(data, logoData = null) {
         ...section("Plan", data.plan),
         new Paragraph({ heading: HeadingLevel.HEADING_2, spacing: { before: 220, after: 70 }, children: [new TextRun("Medication")] }),
         ...medicationParagraphs,
-        new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 420 }, children: [new TextRun({ text: "Dr. Arslan · Alaya Eye Care  |  Confidential patient record", size: 16, color: "667784" })] }),
+        new Paragraph({ heading: HeadingLevel.HEADING_2, spacing: { before: 220, after: 70 }, children: [new TextRun("Glasses Prescription")] }),
+        new Table({ width: { size: 9360, type: WidthType.DXA }, columnWidths: [4680, 4680], rows: glassesRows }),
       ],
     }],
   });
 }
 
-export async function createPatientReportBlob(data, providedLogoData = null) {
-  let logoData = providedLogoData;
-  if (logoData === null && typeof window !== "undefined") {
-    try {
-      const response = await window.fetch("/alaya-eye-care-logo.png");
-      if (response.ok) logoData = new Uint8Array(await response.arrayBuffer());
-    } catch {
-      // Keep document generation available when an optional logo asset cannot be loaded.
-    }
-  }
-  const blob = await Packer.toBlob(createPatientReportDocument(data, logoData));
+export async function createPatientReportBlob(data) {
+  const blob = await Packer.toBlob(createPatientReportDocument(data));
   if (blob.type !== DOCX_MIME_TYPE) {
     return new Blob([await blob.arrayBuffer()], { type: DOCX_MIME_TYPE });
   }

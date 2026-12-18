@@ -1,4 +1,4 @@
-import { readFile, rm, writeFile } from "node:fs/promises";
+import { rm, writeFile } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { Packer } from "docx";
@@ -28,11 +28,11 @@ const data = {
 };
 
 try {
-  const logoData = new Uint8Array(await readFile(new URL("../public/alaya-eye-care-logo.png", import.meta.url)));
-  const generatedBlob = await createPatientReportBlob(data, logoData);
+  data.glassesPrescription = { left: "-1.25 / -0.50 × 180", right: "+0.75 / -0.25 × 090" };
+  const generatedBlob = await createPatientReportBlob(data);
   if (generatedBlob.type !== DOCX_MIME_TYPE) throw new Error(`Unexpected download MIME type: ${generatedBlob.type}`);
 
-  const bytes = await Packer.toBuffer(createPatientReportDocument(data, logoData));
+  const bytes = await Packer.toBuffer(createPatientReportDocument(data));
   await writeFile(output, bytes);
 
   const python = String.raw`
@@ -46,14 +46,19 @@ with zipfile.ZipFile(sys.argv[1]) as package:
     document = ET.fromstring(package.read("word/document.xml"))
 ns = {"w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"}
 text = "\n".join(node.text or "" for node in document.findall(".//w:t", ns))
-required = ["Amina O’Neil & Sons <Clinic>", "42 years", "2026-12-17", "Dr. Arslan", "Alaya Eye Care", "Left Eye", "Examination", "Right Eye", "VISION", "MG", "EOM", "ORTHO", "TENSION", "ANT SEGMENT", "DISC", "MACULA", "PERIPHERY", "Blurred vision", "Headache after reading", "Refractive error — bilateral", "Rule out dry eye", "Use prescribed drops & return in 2 weeks", "Avoid driving if vision is blurred", "Artificial tears 0.5% — 1 drop OU, four times daily", "Lubricant gel & warm compresses at bedtime", "Vitamin B₂ (riboflavin)"]
+required = ["Amina O’Neil & Sons <Clinic>", "42 years", "2026-12-17", "Left Eye", "Examination", "Right Eye", "VISION", "MG", "EOM", "ORTHO", "TENSION", "ANT SEGMENT", "DISC", "MACULA", "PERIPHERY", "Blurred vision", "Headache after reading", "Refractive error — bilateral", "Rule out dry eye", "Use prescribed drops & return in 2 weeks", "Avoid driving if vision is blurred", "Artificial tears 0.5% — 1 drop OU, four times daily", "Lubricant gel & warm compresses at bedtime", "Vitamin B₂ (riboflavin)", "Glasses Prescription", "-1.25 / -0.50 × 180", "+0.75 / -0.25 × 090"]
 for value in required:
     assert value in text, "Missing generated content: " + value
-assert len(document.findall(".//w:tbl", ns)) == 1, "Expected one eye examination table"
-assert len(document.findall(".//w:tbl/w:tr", ns)) == 10, "Expected a header and all nine examination rows"
+assert len(document.findall(".//w:tbl", ns)) == 2, "Expected exam and glasses prescription tables"
+assert len(document.findall(".//w:tbl/w:tr", ns)) == 12, "Expected the exam rows and glasses prescription rows"
 assert len(document.findall(".//w:numPr", ns)) == 3, "Expected three medication bullet paragraphs"
-assert len(document.findall(".//w:drawing", ns)) == 1, "Expected the supplied clinic logo image in the Word document"
-assert "word/media/image1.png" in package_names, "Expected the clinic logo image asset in the DOCX package"
+assert len(document.findall(".//w:drawing", ns)) == 0, "The DOCX report must not insert duplicate letterhead branding"
+assert "Dr. Arslan" not in text and "Alaya Eye Care" not in text, "Duplicate clinic heading must be absent"
+section = document.find(".//w:sectPr", ns)
+page_margin = section.find("w:pgMar", ns)
+assert page_margin is not None
+assert page_margin.get("{http://schemas.openxmlformats.org/wordprocessingml/2006/main}top") == "3850"
+assert page_margin.get("{http://schemas.openxmlformats.org/wordprocessingml/2006/main}bottom") == "1815"
 for column in document.findall(".//w:tblGrid/w:gridCol", ns):
     assert column.get("{http://schemas.openxmlformats.org/wordprocessingml/2006/main}w").isdigit(), "Table grid widths must be integer DXA values"
 for cell_width in document.findall(".//w:tcPr/w:tcW", ns):
