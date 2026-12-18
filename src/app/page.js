@@ -15,11 +15,14 @@ const EXAMINATIONS = [
   "MACULA",
   "PERIPHERY",
 ];
+const PRESCRIPTION_FIELDS = ["SPHERE", "CYLINDER", "AXIS", "VISION"];
+const PRESCRIPTION_RANGES = ["distant", "near"];
 // Keep the clinic logo in /public so the same replaceable asset works in the
 // website header and the print-only report.
 const CLINIC_LOGO_SRC = "/alaya-eye-care-logo.png";
 
 const emptyExam = () => Object.fromEntries(EXAMINATIONS.map((item) => [item, { left: "", right: "" }]));
+const emptyPrescriptionEye = () => Object.fromEntries(PRESCRIPTION_RANGES.map((range) => [range, Object.fromEntries(PRESCRIPTION_FIELDS.map((field) => [field, ""]))]));
 const todayLocal = () => {
   const date = new Date();
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
@@ -33,7 +36,7 @@ const initialData = () => ({
   diagnosis: "",
   plan: "",
   medicines: [],
-  glassesPrescription: { left: "", right: "" },
+  glassesPrescription: { right: emptyPrescriptionEye(), left: emptyPrescriptionEye() },
 });
 
 function formatDate(value) {
@@ -56,6 +59,30 @@ function ClinicLogo({ variant = "header" }) {
     <span className={`clinic-logo-slot ${variant === "report" ? "report-logo" : "header-logo"}`} aria-label={CLINIC_LOGO_SRC ? "Alaya Eye Care logo" : "Clinic logo placeholder"}>
       {CLINIC_LOGO_SRC ? <Image src={CLINIC_LOGO_SRC} alt="Alaya Eye Care" width={450} height={400} unoptimized /> : <span className="clinic-logo-fallback">CLINIC<br />LOGO</span>}
     </span>
+  );
+}
+
+function PrescriptionTable({ side, value, editable = false, onChange }) {
+  const eye = side.toLowerCase();
+  return (
+    <div className="prescription-block">
+      <h4>{side}</h4>
+      <div className={editable ? "prescription-table-scroll" : "prescription-report-table-wrap"}>
+        <table className={`prescription-table${editable ? " prescription-input-table" : ""}`}>
+          <thead><tr><th scope="col">Distance / Near</th>{PRESCRIPTION_FIELDS.map((field) => <th scope="col" key={field}>{field}</th>)}</tr></thead>
+          <tbody>{PRESCRIPTION_RANGES.map((range) => (
+            <tr key={range}>
+              <th scope="row">{range.toUpperCase()}</th>
+              {PRESCRIPTION_FIELDS.map((field) => (
+                <td key={field}>{editable
+                  ? <input aria-label={`${side} ${range} ${field.toLowerCase()}`} value={value?.[range]?.[field] ?? ""} onChange={(event) => onChange(eye, range, field, event.target.value)} />
+                  : value?.[range]?.[field] || "—"}</td>
+              ))}
+            </tr>
+          ))}</tbody>
+        </table>
+      </div>
+    </div>
   );
 }
 
@@ -87,10 +114,8 @@ function Report({ data }) {
       </section>
       <section className="report-section glasses-report">
         <h3>Glasses Prescription</h3>
-        <table className="glasses-table">
-          <thead><tr><th>Left Eye</th><th>Right Eye</th></tr></thead>
-          <tbody><tr><td>{data.glassesPrescription?.left || "—"}</td><td>{data.glassesPrescription?.right || "—"}</td></tr></tbody>
-        </table>
+        <PrescriptionTable side="RIGHT" value={data.glassesPrescription?.right} />
+        <PrescriptionTable side="LEFT" value={data.glassesPrescription?.left} />
       </section>
     </article>
   );
@@ -114,6 +139,18 @@ export default function Home() {
   function updateField(field, value) { setData((current) => ({ ...current, date: current.date || todayLocal(), [field]: value })); }
   function updateExam(item, side, value) {
     setData((current) => ({ ...current, exam: { ...current.exam, [item]: { ...current.exam[item], [side]: value } } }));
+  }
+  function updatePrescription(side, range, field, value) {
+    setData((current) => ({
+      ...current,
+      glassesPrescription: {
+        ...current.glassesPrescription,
+        [side]: {
+          ...current.glassesPrescription[side],
+          [range]: { ...current.glassesPrescription[side][range], [field]: value },
+        },
+      },
+    }));
   }
   function addMedicine(event) {
     event?.preventDefault();
@@ -221,9 +258,10 @@ export default function Home() {
 
           <section className="form-section glasses-section">
             <div className="section-title"><span className="section-index">05</span><div><h2>Glasses Prescription</h2><p>Enter prescription values for each eye</p></div></div>
-            <div className="exam-table-wrap glasses-entry-wrap"><table className="exam-table glasses-entry-table"><thead><tr><th scope="col">Left eye</th><th scope="col">Right eye</th></tr></thead>
-              <tbody><tr><td><input aria-label="Glasses prescription, left eye" placeholder="Enter prescription" value={data.glassesPrescription.left} onChange={(event) => updateField("glassesPrescription", { ...data.glassesPrescription, left: event.target.value })} /></td><td><input aria-label="Glasses prescription, right eye" placeholder="Enter prescription" value={data.glassesPrescription.right} onChange={(event) => updateField("glassesPrescription", { ...data.glassesPrescription, right: event.target.value })} /></td></tr></tbody>
-            </table></div>
+            <div className="prescription-input-stack">
+              <PrescriptionTable side="RIGHT" value={data.glassesPrescription.right} editable onChange={updatePrescription} />
+              <PrescriptionTable side="LEFT" value={data.glassesPrescription.left} editable onChange={updatePrescription} />
+            </div>
           </section>
 
           <div className="action-dock screen-only"><div className="dock-status"><span>{patientProgress === 3 ? "READY TO GENERATE" : "DRAFT REPORT"}</span><p>Patient details and clinical notes update as you work</p></div><div className="dock-buttons"><button className="print-button" type="button" onClick={handlePrint}><span aria-hidden="true">▧</span> Print report</button><button className="download-button" type="button" onClick={handleDownload}>Download Word document <span aria-hidden="true">↓</span></button></div>{notice && <div className="dock-notice" role="status">{notice}</div>}</div>

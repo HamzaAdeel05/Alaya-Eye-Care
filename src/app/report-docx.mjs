@@ -15,6 +15,8 @@ import {
 export const DOCX_MIME_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
 const EXAMINATIONS = ["VISION", "MG", "EOM", "ORTHO", "TENSION", "ANT SEGMENT", "DISC", "MACULA", "PERIPHERY"];
+const PRESCRIPTION_FIELDS = ["SPHERE", "CYLINDER", "AXIS", "VISION"];
+const PRESCRIPTION_RANGES = ["distant", "near"];
 
 // XML 1.0 excludes most C0 controls, unpaired UTF-16 surrogates, and U+FFFE/U+FFFF.
 export function sanitizeDocxText(value) {
@@ -54,9 +56,14 @@ export function createPatientReportDocument(data) {
   const age = sanitizeDocxText(data.age).trim();
   const date = sanitizeDocxText(data.date).trim();
   const glassesPrescription = {
-    left: sanitizeDocxText(data.glassesPrescription?.left),
-    right: sanitizeDocxText(data.glassesPrescription?.right),
+    right: data.glassesPrescription?.right ?? {},
+    left: data.glassesPrescription?.left ?? {},
   };
+  for (const side of ["right", "left"]) {
+    glassesPrescription[side] = Object.fromEntries(PRESCRIPTION_RANGES.map((range) => [range,
+      Object.fromEntries(PRESCRIPTION_FIELDS.map((field) => [field, sanitizeDocxText(glassesPrescription[side][range]?.[field])])),
+    ]));
+  }
   const exam = Object.fromEntries(EXAMINATIONS.map((heading) => [heading, {
     left: sanitizeDocxText(data.exam?.[heading]?.left),
     right: sanitizeDocxText(data.exam?.[heading]?.right),
@@ -85,10 +92,20 @@ export function createPatientReportDocument(data) {
       spacing: { after: 35 },
     }))
     : [new Paragraph("—")];
-  const glassesRows = [
-    new TableRow({ children: [wordCell("Left Eye", { header: true, width: 4680 }), wordCell("Right Eye", { header: true, width: 4680 })] }),
-    new TableRow({ children: [wordCell(glassesPrescription.left || "—", { width: 4680 }), wordCell(glassesPrescription.right || "—", { width: 4680 })] }),
-  ];
+  const prescriptionTable = (side) => {
+    const columnWidth = 1872;
+    const rows = [new TableRow({ children: [
+      wordCell("Distance / Near", { header: true, width: columnWidth }),
+      ...PRESCRIPTION_FIELDS.map((field) => wordCell(field, { header: true, width: columnWidth })),
+    ] })];
+    for (const range of PRESCRIPTION_RANGES) {
+      rows.push(new TableRow({ children: [
+        wordCell(range.toUpperCase(), { header: true, width: columnWidth }),
+        ...PRESCRIPTION_FIELDS.map((field) => wordCell(glassesPrescription[side][range][field] || "—", { width: columnWidth })),
+      ] }));
+    }
+    return new Table({ width: { size: 9360, type: WidthType.DXA }, columnWidths: Array(5).fill(columnWidth), rows });
+  };
 
   return new Document({
     creator: "Patient Report Generator",
@@ -109,7 +126,10 @@ export function createPatientReportDocument(data) {
         new Paragraph({ heading: HeadingLevel.HEADING_2, spacing: { before: 220, after: 70 }, children: [new TextRun("Medication")] }),
         ...medicationParagraphs,
         new Paragraph({ heading: HeadingLevel.HEADING_2, spacing: { before: 220, after: 70 }, children: [new TextRun("Glasses Prescription")] }),
-        new Table({ width: { size: 9360, type: WidthType.DXA }, columnWidths: [4680, 4680], rows: glassesRows }),
+        new Paragraph({ heading: HeadingLevel.HEADING_2, spacing: { before: 100, after: 50 }, children: [new TextRun("RIGHT")] }),
+        prescriptionTable("right"),
+        new Paragraph({ heading: HeadingLevel.HEADING_2, spacing: { before: 130, after: 50 }, children: [new TextRun("LEFT")] }),
+        prescriptionTable("left"),
       ],
     }],
   });
